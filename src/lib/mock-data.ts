@@ -51,6 +51,11 @@ export type Requirement = {
   deadlineDays: number;
   band: string;
   jd: string;
+  workModel?: "Remote" | "Hybrid" | "On-site";
+  noticePeriod?: number;
+  mustHaves?: string[];
+  niceToHaves?: string[];
+  interviewProcess?: string;
   stages: Record<StageKey, number>;
 };
 

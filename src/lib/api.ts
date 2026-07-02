@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import { candidates as mockCandidates, type Candidate } from "./mock-data";
+import { candidates as mockCandidates, requirements as mockRequirements, type Candidate, type Requirement } from "./mock-data";
 
 export async function getCandidates() {
   if (!import.meta.env.VITE_SUPABASE_URL) {
@@ -55,4 +55,20 @@ export async function addCandidate(candidate: Omit<Candidate, "id" | "history">)
     noticeDays: data.notice_days,
     history: []
   } as Candidate;
+}
+
+export async function getRequirements() {
+  return mockRequirements;
+}
+
+export async function addRequirement(req: Omit<Requirement, "id" | "initial" | "stages">) {
+  const newReq = {
+    ...req,
+    id: `REQ-${Math.floor(Math.random() * 9000) + 1000}`,
+    initial: req.client.substring(0, 1).toUpperCase(),
+    stages: { sourced: 0, screened: 0, assessed: 0, shortlisted: 0, client: 0, offer: 0, joined: 0 }
+  } as Requirement;
+  
+  mockRequirements.unshift(newReq);
+  return newReq;
 }
