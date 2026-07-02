@@ -356,12 +356,12 @@ function SourcingHubDialog({ open, onOpenChange, onSuccess }: { open: boolean, o
             
             <div className="rounded-xl border p-4 text-sm">
               <div className="font-semibold">Webhook Endpoint (Supabase)</div>
-              <code className="mt-2 block w-full overflow-x-auto rounded bg-muted p-2 font-mono text-xs">
+              <code className="mt-2 block w-full whitespace-pre-wrap break-all rounded bg-muted p-2 font-mono text-xs">
                 POST https://[PROJECT_REF].supabase.co/rest/v1/candidates
               </code>
               
               <div className="mt-4 font-semibold">Headers Required</div>
-              <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 font-mono text-xs">
+              <pre className="mt-2 whitespace-pre-wrap break-all rounded bg-muted p-2 font-mono text-xs">
 apikey: [YOUR_ANON_KEY]
 Authorization: Bearer [YOUR_ANON_KEY]
 Content-Type: application/json
@@ -369,7 +369,7 @@ Prefer: return=minimal
               </pre>
 
               <div className="mt-4 font-semibold">JSON Payload Example</div>
-              <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 font-mono text-xs">
+              <pre className="mt-2 whitespace-pre-wrap break-words rounded bg-muted p-2 font-mono text-xs">
 {`{
   "name": "Jane Doe",
   "email": "jane@example.com",
