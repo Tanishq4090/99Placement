@@ -12,6 +12,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { type Candidate } from "@/lib/mock-data";
 import { getCandidates, addCandidate } from "@/lib/api";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { requirements } from "@/lib/mock-data";
 
 export const Route = createFileRoute("/candidates")({
   head: () => ({ meta: [{ title: "Candidates · talentlab" }, { name: "description", content: "Searchable, filterable candidate database with rich profiles." }] }),
@@ -182,59 +184,208 @@ function CandidatesPage() {
           )}
         </DialogContent>
       </Dialog>
-      
-      <AddCandidateDialog open={isAdding} onOpenChange={setIsAdding} onSuccess={() => { setIsAdding(false); queryClient.invalidateQueries({ queryKey: ["candidates"] }); }} />
+      <SourcingHubDialog open={isAdding} onOpenChange={setIsAdding} onSuccess={() => { setIsAdding(false); queryClient.invalidateQueries({ queryKey: ["candidates"] }); }} />
     </div>
   );
 }
 
-function AddCandidateDialog({ open, onOpenChange, onSuccess }: { open: boolean, onOpenChange: (open: boolean) => void, onSuccess: () => void }) {
-  const [formData, setFormData] = useState({ name: "", role: "", email: "", location: "", source: "Portal" as Candidate["source"], experience: 0 });
+function SourcingHubDialog({ open, onOpenChange, onSuccess }: { open: boolean, onOpenChange: (open: boolean) => void, onSuccess: () => void }) {
+  const [activeTab, setActiveTab] = useState("manual");
+  const [selectedReqId, setSelectedReqId] = useState<string>("");
+  const [resumeText, setResumeText] = useState("");
+  const [isParsing, setIsParsing] = useState(false);
+  const [matchScore, setMatchScore] = useState<number | null>(null);
+
+  const [formData, setFormData] = useState({ name: "", role: "", email: "", location: "", source: "Portal" as Candidate["source"], experience: 0, skills: [] as string[] });
   
   const addMutation = useMutation({
     mutationFn: (data: Omit<Candidate, "id" | "history">) => addCandidate(data),
     onSuccess: onSuccess,
   });
+
+  const selectedReq = requirements.find(r => r.id === selectedReqId);
+
+  // Mock Resume Parser
+  const handleParseResume = () => {
+    if (!resumeText.trim()) return;
+    setIsParsing(true);
+    
+    // Simulate AI extraction delay
+    setTimeout(() => {
+      const text = resumeText.toLowerCase();
+      // Simple heuristic extraction for demo purposes
+      let extractedName = "Jane Doe";
+      let extractedRole = "Software Engineer";
+      let exp = 3;
+      let skills = ["React", "JavaScript"];
+
+      if (text.includes("senior") || text.includes("lead")) exp = 6;
+      if (text.includes("data") || text.includes("sql")) { extractedRole = "Data Engineer"; skills = ["SQL", "Python", "ETL"]; }
+      if (text.includes("design") || text.includes("figma")) { extractedRole = "Product Designer"; skills = ["Figma", "UI/UX"]; }
+
+      setFormData(prev => ({
+        ...prev,
+        name: extractedName,
+        role: extractedRole,
+        experience: exp,
+        skills,
+        email: `${extractedName.split(" ")[0].toLowerCase()}@example.com`
+      }));
+
+      // Calculate mock match score if requirement selected
+      if (selectedReq) {
+        const reqSkills = selectedReq.jd.toLowerCase();
+        let matches = 0;
+        skills.forEach(s => {
+          if (reqSkills.includes(s.toLowerCase())) matches++;
+        });
+        const score = Math.min(100, Math.max(30, Math.floor((matches / Math.max(1, skills.length)) * 100) + (exp >= 5 ? 20 : 0)));
+        setMatchScore(score);
+      }
+
+      setIsParsing(false);
+    }, 1200);
+  };
   
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     addMutation.mutate({
       ...formData,
       initials: formData.name.split(" ").map((n) => n[0]).join("").substring(0, 2).toUpperCase(),
-      skills: ["New Skill"],
+      skills: formData.skills.length > 0 ? formData.skills : ["General"],
       stage: "sourced",
       noticeDays: 30,
       expectedCtc: 0,
       phone: "",
-      summary: "Manually sourced via portal.",
+      summary: resumeText.substring(0, 150) || "Manually sourced candidate.",
     });
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Source New Candidate</DialogTitle>
-          <DialogDescription>Add a candidate directly to the database.</DialogDescription>
+          <DialogTitle>Sourcing Hub</DialogTitle>
+          <DialogDescription>Source candidates manually via Resume Parse or automatically via Webhooks.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4 py-4">
-          <div className="grid gap-2">
-            <label className="text-sm font-semibold">Name</label>
-            <Input required value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} />
-          </div>
-          <div className="grid gap-2">
-            <label className="text-sm font-semibold">Role</label>
-            <Input required value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})} />
-          </div>
-          <div className="grid gap-2">
-            <label className="text-sm font-semibold">Email</label>
-            <Input type="email" required value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={addMutation.isPending} className="bg-[var(--ink)] text-background">{addMutation.isPending ? "Adding..." : "Add Candidate"}</Button>
-          </DialogFooter>
-        </form>
+        
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="manual">Manual & AI Parser</TabsTrigger>
+            <TabsTrigger value="webhook">Webhook Automations</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="manual" className="space-y-6 pt-4">
+            <div className="grid gap-2">
+              <label className="text-sm font-semibold">Target Requirement (Optional)</label>
+              <select 
+                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                value={selectedReqId}
+                onChange={(e) => setSelectedReqId(e.target.value)}
+              >
+                <option value="">-- General Sourcing --</option>
+                {requirements.map(r => <option key={r.id} value={r.id}>{r.role} at {r.client}</option>)}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div className="space-y-3">
+                <label className="text-sm font-semibold text-muted-foreground">AI Resume Parser</label>
+                <textarea 
+                  className="min-h-[220px] w-full rounded-xl border bg-muted/20 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ink)]/50"
+                  placeholder="Paste resume text or LinkedIn profile summary here to auto-fill..."
+                  value={resumeText}
+                  onChange={(e) => setResumeText(e.target.value)}
+                />
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  className="w-full rounded-xl"
+                  onClick={handleParseResume}
+                  disabled={!resumeText.trim() || isParsing}
+                >
+                  {isParsing ? "Extracting Data..." : "Parse with AI"}
+                </Button>
+
+                {matchScore !== null && selectedReq && (
+                  <div className={`mt-4 rounded-xl p-4 ${matchScore >= 70 ? 'bg-[var(--pastel-green)] text-[var(--pastel-green-ink)]' : 'bg-[var(--pastel-peach)] text-[var(--pastel-peach-ink)]'}`}>
+                    <div className="text-xs font-bold uppercase tracking-wider opacity-70">Match Score</div>
+                    <div className="text-3xl font-black">{matchScore}%</div>
+                    <div className="mt-1 text-sm opacity-90">Based on requirement JD</div>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border bg-card p-4 shadow-sm">
+                <label className="mb-4 block text-sm font-semibold text-muted-foreground">Candidate Profile</label>
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div className="grid gap-1.5">
+                    <label className="text-xs font-semibold">Name</label>
+                    <Input required value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="h-8 text-sm" />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <label className="text-xs font-semibold">Role</label>
+                    <Input required value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})} className="h-8 text-sm" />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <label className="text-xs font-semibold">Email</label>
+                    <Input type="email" required value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} className="h-8 text-sm" />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <label className="text-xs font-semibold">Experience (Yrs)</label>
+                    <Input type="number" required value={formData.experience} onChange={(e) => setFormData({...formData, experience: parseInt(e.target.value) || 0})} className="h-8 text-sm" />
+                  </div>
+                  
+                  <div className="pt-2">
+                    <Button type="submit" disabled={addMutation.isPending || !formData.name} className="w-full rounded-xl bg-[var(--ink)] text-background">
+                      {addMutation.isPending ? "Importing..." : "Import Candidate"}
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="webhook" className="space-y-4 pt-4">
+            <div className="card-pastel bg-[var(--pastel-blue)] text-[var(--pastel-blue-ink)]">
+              <h3 className="font-bold">Automated Inbound Sourcing</h3>
+              <p className="mt-2 text-sm opacity-90">
+                Connect external platforms like LinkedIn Lead Gen, Typeform, or Indeed to automatically push candidates into 99Placement via Supabase.
+              </p>
+            </div>
+            
+            <div className="rounded-xl border p-4 text-sm">
+              <div className="font-semibold">Webhook Endpoint (Supabase)</div>
+              <code className="mt-2 block w-full rounded bg-muted p-2 font-mono text-xs">
+                POST https://[PROJECT_REF].supabase.co/rest/v1/candidates
+              </code>
+              
+              <div className="mt-4 font-semibold">Headers Required</div>
+              <pre className="mt-2 rounded bg-muted p-2 font-mono text-xs">
+apikey: [YOUR_ANON_KEY]
+Authorization: Bearer [YOUR_ANON_KEY]
+Content-Type: application/json
+Prefer: return=minimal
+              </pre>
+
+              <div className="mt-4 font-semibold">JSON Payload Example</div>
+              <pre className="mt-2 rounded bg-muted p-2 font-mono text-xs">
+{`{
+  "name": "Jane Doe",
+  "email": "jane@example.com",
+  "role": "Frontend Developer",
+  "source": "Social",
+  "stage": "sourced",
+  "skills": ["React", "TypeScript"]
+}`}
+              </pre>
+            </div>
+            
+            <div className="text-sm text-muted-foreground">
+              Use Zapier or Make.com to map fields from your careers page to this payload format.
+            </div>
+          </TabsContent>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );
